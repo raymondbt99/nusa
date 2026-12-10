@@ -4,17 +4,12 @@ import { prisma } from '@/lib/prisma';
 
 export async function GET() {
   try {
-    const [items, latestRun, anomalyLogs] = await Promise.all([
+    const [items, latestRun] = await Promise.all([
       prisma.inventoryItem.findMany({
         orderBy: [{ totalFreq3Months: 'desc' }, { itemCode: 'asc' }],
       }),
       prisma.clusteringRun.findFirst({
         orderBy: { executedAt: 'desc' },
-      }),
-      prisma.transactionLog.findMany({
-        where: { hasAnomaly: true },
-        include: { item: { select: { itemName: true } } },
-        orderBy: { date: 'desc' },
       }),
     ]);
 
@@ -56,17 +51,6 @@ export async function GET() {
     }));
     const centroidSheet = XLSX.utils.json_to_sheet(centroidRows);
     XLSX.utils.book_append_sheet(workbook, centroidSheet, 'Ringkasan Centroid');
-
-    const anomalyRows = anomalyLogs.map((log) => ({
-      'ID Transaksi': log.transactionCode,
-      'Kode Barang': log.itemCode,
-      'Nama Barang': log.item?.itemName ?? '-',
-      Bulan: log.monthLabel,
-      'Jumlah Keluar': log.quantityOut,
-      'Unit/Bagian': log.department,
-    }));
-    const anomalySheet = XLSX.utils.json_to_sheet(anomalyRows);
-    XLSX.utils.book_append_sheet(workbook, anomalySheet, 'Audit Anomali');
 
     const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/prisma';
+import { getSessionUser } from '@/lib/auth';
 
 function parseExcelDate(rawDate: unknown): Date {
   if (typeof rawDate === 'number') {
@@ -12,6 +13,13 @@ function parseExcelDate(rawDate: unknown): Date {
 
 export async function POST(req: NextRequest) {
   try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ message: 'Silakan login terlebih dahulu.' }, { status: 401 });
+    }
+    if (user.role !== 'ADMIN') {
+      return NextResponse.json({ message: 'Hanya admin yang dapat mengimpor data.' }, { status: 403 });
+    }
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     const replacePeriod = formData.get('replacePeriod') === 'true';
@@ -106,9 +114,10 @@ export async function POST(req: NextRequest) {
           create: { itemCode, itemName, category, unit },
         });
 
+        const prefix = monthLabel ? monthLabel.slice(0, 3).toUpperCase() : 'TRX';
         const transactionCode = row['ID Transaksi']
           ? String(row['ID Transaksi']).trim()
-          : `${itemCode}-${monthLabel}-${i + 1}`;
+          : `${prefix}-${String(i + 1).padStart(4, '0')}`;
 
         await prisma.transactionLog.upsert({
           where: { transactionCode },

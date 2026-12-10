@@ -3,20 +3,24 @@ import { prisma } from '@/lib/prisma';
 
 export async function GET() {
   try {
-    const [items, latestRun, anomalyLogs, totalTransactions] = await Promise.all([
+    const [items, recentRuns, totalTransactions, departmentGroups] = await Promise.all([
       prisma.inventoryItem.findMany({
         orderBy: [{ totalFreq3Months: 'desc' }, { itemCode: 'asc' }],
       }),
-      prisma.clusteringRun.findFirst({
+      prisma.clusteringRun.findMany({
         orderBy: { executedAt: 'desc' },
-      }),
-      prisma.transactionLog.findMany({
-        where: { hasAnomaly: true },
-        include: { item: { select: { itemName: true } } },
-        orderBy: { date: 'desc' },
+        take: 5,
       }),
       prisma.transactionLog.count(),
+      prisma.transactionLog.groupBy({
+        by: ['department'],
+        _count: { id: true },
+        _sum: { quantityOut: true },
+        orderBy: { _count: { id: 'desc' } },
+      }),
     ]);
+
+    const latestRun = recentRuns[0] ?? null;
 
     const counts = {
       TINGGI: items.filter((i) => i.clusterLabel === 'TINGGI').length,
@@ -25,14 +29,20 @@ export async function GET() {
       UNASSIGNED: items.filter((i) => i.clusterLabel === 'UNASSIGNED').length,
     };
 
+    const departmentStats = departmentGroups.map((g) => ({
+      department: g.department,
+      transactionCount: g._count.id,
+      totalQuantity: g._sum.quantityOut ?? 0,
+    }));
+
     return NextResponse.json({
       items,
       latestRun,
-      anomalyLogs,
+      recentRuns,
+      departmentStats,
       summary: {
         totalItems: items.length,
         totalTransactions,
-        totalAnomalies: anomalyLogs.length,
         counts,
       },
     });

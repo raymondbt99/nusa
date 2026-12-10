@@ -5,7 +5,7 @@ Dokumen ini membahas **tahap kedua** pengembangan: mengimplementasikan algoritma
 ## 🎯 Target Capaian Fase 2
 
 1. Memperbarui skema Prisma (`prisma/schema.prisma`) untuk menyimpan riwayat eksekusi clustering (`ClusteringRun`) dan metrik evaluasi per item (`silhouetteValue`).
-2. Membangun mesin K-Means ($K=3$) murni di TypeScript (`src/lib/kmeans.ts`) dengan dukungan opsi *Raw Scale* (3–5) maupun *Z-Score Standardization*, jarak Euclidean 3 dimensi, serta pengurutan centroid otomatis (`TINGGI` > `SEDANG` > `RENDAH`).
+2. Membangun mesin K-Means ($K=3$) murni di TypeScript (`src/lib/kmeans.ts`) dengan dukungan opsi _Raw Scale_ (3–5) maupun _Z-Score Standardization_, jarak Euclidean 3 dimensi, serta pengurutan centroid otomatis (`TINGGI` > `SEDANG` > `RENDAH`).
 3. Menghitung **Silhouette Score** untuk mengukur kualitas pemisahan cluster pada rentang frekuensi yang sempit.
 4. Menyediakan endpoint `POST /api/clustering/run` untuk menjalankan clustering dan memperbarui hasil ke Neon.
 
@@ -80,7 +80,7 @@ d(a, b) = \sqrt{\sum_{j=1}^{3} (a_j - b_j)^2}
 $$
 
 ```typescript
-export type ClusterCategoryLabel = 'TINGGI' | 'SEDANG' | 'RENDAH';
+export type ClusterCategoryLabel = "TINGGI" | "SEDANG" | "RENDAH";
 
 export interface ItemFeatureInput {
   id: string;
@@ -142,17 +142,23 @@ function standardizeFeatures(vectors: number[][]): {
   for (let f = 0; f < numFeatures; f++) {
     const mean = vectors.reduce((acc, v) => acc + v[f], 0) / Math.max(n, 1);
     const variance =
-      vectors.reduce((acc, v) => acc + Math.pow(v[f] - mean, 2), 0) / Math.max(n, 1);
+      vectors.reduce((acc, v) => acc + Math.pow(v[f] - mean, 2), 0) /
+      Math.max(n, 1);
     const std = Math.sqrt(variance);
     means[f] = mean;
     stds[f] = std === 0 ? 1 : std;
   }
 
-  const scaled = vectors.map((v) => v.map((val, f) => (val - means[f]) / stds[f]));
+  const scaled = vectors.map((v) =>
+    v.map((val, f) => (val - means[f]) / stds[f]),
+  );
   return { scaled, means, stds };
 }
 
-function initCentroidsDeterministic(vectors: number[][], k: number): number[][] {
+function initCentroidsDeterministic(
+  vectors: number[][],
+  k: number,
+): number[][] {
   if (vectors.length === 0) return [];
   // Urutkan indeks berdasarkan jumlah nilai fitur (total frekuensi)
   const sortedIndices = vectors
@@ -167,7 +173,7 @@ function initCentroidsDeterministic(vectors: number[][], k: number): number[][] 
         ? 0
         : Math.min(
             sortedIndices.length - 1,
-            Math.round((c / (k - 1)) * (sortedIndices.length - 1))
+            Math.round((c / (k - 1)) * (sortedIndices.length - 1)),
           );
     chosen.push([...vectors[sortedIndices[pos]]]);
   }
@@ -177,7 +183,7 @@ function initCentroidsDeterministic(vectors: number[][], k: number): number[][] 
 function calculateSilhouettes(
   vectors: number[][],
   assignments: number[],
-  k: number
+  k: number,
 ): { perItem: number[]; overall: number } {
   const n = vectors.length;
   if (n <= 1) {
@@ -207,7 +213,7 @@ function calculateSilhouettes(
         ? 0
         : sameClusterIndices.reduce(
             (sum, idx) => sum + euclideanDistance(vectors[i], vectors[idx]),
-            0
+            0,
           ) / sameClusterIndices.length;
 
     let b = Infinity;
@@ -216,8 +222,10 @@ function calculateSilhouettes(
       const peers = otherClustersMap.get(c);
       if (!peers || peers.length === 0) continue;
       const avgDist =
-        peers.reduce((sum, idx) => sum + euclideanDistance(vectors[i], vectors[idx]), 0) /
-        peers.length;
+        peers.reduce(
+          (sum, idx) => sum + euclideanDistance(vectors[i], vectors[idx]),
+          0,
+        ) / peers.length;
       if (avgDist < b) b = avgDist;
     }
 
@@ -234,7 +242,11 @@ function calculateSilhouettes(
 
 export function runKMeansClustering(
   items: ItemFeatureInput[],
-  options: { k?: number; useStandardize?: boolean; maxIterations?: number } = {}
+  options: {
+    k?: number;
+    useStandardize?: boolean;
+    maxIterations?: number;
+  } = {},
 ): KMeansOutput {
   const k = options.k ?? 3;
   const useStandardize = options.useStandardize ?? false;
@@ -252,7 +264,11 @@ export function runKMeansClustering(
     };
   }
 
-  const rawVectors = items.map((item) => [item.freqSep, item.freqOct, item.freqNov]);
+  const rawVectors = items.map((item) => [
+    item.freqSep,
+    item.freqOct,
+    item.freqNov,
+  ]);
   const { scaled, means, stds } = useStandardize
     ? standardizeFeatures(rawVectors)
     : {
@@ -309,11 +325,11 @@ export function runKMeansClustering(
 
   // Kembalikan centroid ke skala asli untuk pelabelan & interpretasi bisnis
   const rawCentroids = centroids.map((c) =>
-    c.map((val, d) => (useStandardize ? val * stds[d] + means[d] : val))
+    c.map((val, d) => (useStandardize ? val * stds[d] + means[d] : val)),
   );
 
   // Urutkan centroid berdasarkan total frekuensi rata-rata (tertinggi -> terendah)
-  const labelsOrder: ClusterCategoryLabel[] = ['TINGGI', 'SEDANG', 'RENDAH'];
+  const labelsOrder: ClusterCategoryLabel[] = ["TINGGI", "SEDANG", "RENDAH"];
   const rankedClusters = rawCentroids
     .map((vec, rawIdx) => ({
       rawIdx,
@@ -329,26 +345,25 @@ export function runKMeansClustering(
 
   rankedClusters.forEach((entry, rankIdx) => {
     rawToSortedIndex.set(entry.rawIdx, rankIdx);
-    rawToLabel.set(entry.rawIdx, labelsOrder[rankIdx] ?? 'RENDAH');
+    rawToLabel.set(entry.rawIdx, labelsOrder[rankIdx] ?? "RENDAH");
   });
 
-  const { perItem: silhouettes, overall: silhouetteScore } = calculateSilhouettes(
-    scaled,
-    assignments,
-    effectiveK
+  const { perItem: silhouettes, overall: silhouetteScore } =
+    calculateSilhouettes(scaled, assignments, effectiveK);
+
+  const centroidSummaries: CentroidSummary[] = rankedClusters.map(
+    (entry, rankIdx) => {
+      const memberCount = assignments.filter((a) => a === entry.rawIdx).length;
+      return {
+        label: labelsOrder[rankIdx] ?? "RENDAH",
+        sep: Number(entry.sep.toFixed(2)),
+        oct: Number(entry.oct.toFixed(2)),
+        nov: Number(entry.nov.toFixed(2)),
+        avgTotal3Months: Number(entry.totalSum.toFixed(2)),
+        memberCount,
+      };
+    },
   );
-
-  const centroidSummaries: CentroidSummary[] = rankedClusters.map((entry, rankIdx) => {
-    const memberCount = assignments.filter((a) => a === entry.rawIdx).length;
-    return {
-      label: labelsOrder[rankIdx] ?? 'RENDAH',
-      sep: Number(entry.sep.toFixed(2)),
-      oct: Number(entry.oct.toFixed(2)),
-      nov: Number(entry.nov.toFixed(2)),
-      avgTotal3Months: Number(entry.totalSum.toFixed(2)),
-      memberCount,
-    };
-  });
 
   const clusteredItems: ClusteredItemResult[] = items.map((item, idx) => {
     const rawCluster = assignments[idx];
@@ -359,7 +374,7 @@ export function runKMeansClustering(
       ...item,
       totalFreq3Months,
       clusterIndex: rawToSortedIndex.get(rawCluster) ?? 0,
-      clusterLabel: rawToLabel.get(rawCluster) ?? 'RENDAH',
+      clusterLabel: rawToLabel.get(rawCluster) ?? "RENDAH",
       distanceToCentroid: Number(dist.toFixed(4)),
       silhouetteValue: Number((silhouettes[idx] ?? 0).toFixed(4)),
     };
@@ -382,9 +397,9 @@ export function runKMeansClustering(
 Buat endpoint `POST /api/clustering/run` untuk mengambil data `InventoryItem` dari Neon, menjalankan `runKMeansClustering`, lalu menyimpan label `TINGGI`, `SEDANG`, dan `RENDAH` serta riwayat `ClusteringRun` ke Neon:
 
 ```typescript
-import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { runKMeansClustering } from '@/lib/kmeans';
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { runKMeansClustering } from "@/lib/kmeans";
 
 export async function POST(req: NextRequest) {
   try {
@@ -392,13 +407,13 @@ export async function POST(req: NextRequest) {
     const useStandardize = Boolean(body?.useStandardize ?? false);
 
     const items = await prisma.inventoryItem.findMany({
-      orderBy: { itemCode: 'asc' },
+      orderBy: { itemCode: "asc" },
     });
 
     if (items.length < 3) {
       return NextResponse.json(
-        { message: 'Minimal dibutuhkan 3 data barang untuk clustering K=3.' },
-        { status: 400 }
+        { message: "Minimal dibutuhkan 3 data barang untuk clustering K=3." },
+        { status: 400 },
       );
     }
 
@@ -419,7 +434,7 @@ export async function POST(req: NextRequest) {
             distanceToCentroid: item.distanceToCentroid,
             silhouetteValue: item.silhouetteValue,
           },
-        })
+        }),
       ),
       prisma.clusteringRun.create({
         data: {
@@ -435,14 +450,14 @@ export async function POST(req: NextRequest) {
     ]);
 
     return NextResponse.json({
-      status: 'success',
+      status: "success",
       data: result,
     });
   } catch (error) {
-    console.error('Error menjalankan K-Means:', error);
+    console.error("Error menjalankan K-Means:", error);
     return NextResponse.json(
-      { status: 'error', message: 'Gagal menjalankan clustering K-Means' },
-      { status: 500 }
+      { status: "error", message: "Gagal menjalankan clustering K-Means" },
+      { status: 500 },
     );
   }
 }
@@ -462,6 +477,10 @@ Periksa respons JSON untuk memastikan setiap barang sudah memiliki `clusterLabel
 
 ## 🚦 Checklist Sebelum Lanjut ke Fase 3 (Dashboard & Upload Bulanan)
 
-* [ ] Model `ClusteringRun` sudah ditambahkan dan di-push ke Neon.
-* [ ] `POST /api/clustering/run` mengembalikan status `200` dengan 3 kategori (`TINGGI`, `SEDANG`, `RENDAH`).
-* [ ] Nilai `clusterLabel` pada tabel `InventoryItem` di Neon sudah terupdate.
+- [ ] Model `ClusteringRun` sudah ditambahkan dan di-push ke Neon.
+- [ ] `POST /api/clustering/run` mengembalikan status `200` dengan 3 kategori (`TINGGI`, `SEDANG`, `RENDAH`).
+- [ ] Nilai `clusterLabel` pada tabel `InventoryItem` di Neon sudah terupdate.
+
+## 📌 Catatan Ruang Lingkup
+
+Aplikasi ini berfokus murni pada implementasi **K-Means Clustering ($K=3$)** untuk mengukur dan mengelompokkan **frekuensi transaksi/pembelian barang** (`freqSep`, `freqOct`, `freqNov`).

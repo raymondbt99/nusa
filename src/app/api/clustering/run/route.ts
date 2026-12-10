@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { runKMeansClustering } from '@/lib/kmeans';
+import { getSessionUser } from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ message: 'Silakan login terlebih dahulu.' }, { status: 401 });
+    }
+    if (user.role !== 'ADMIN') {
+      return NextResponse.json({ message: 'Hanya admin yang dapat menjalankan K-Means.' }, { status: 403 });
+    }
     const body = await req.json().catch(() => ({}));
     const useStandardize = Boolean(body?.useStandardize ?? false);
 
