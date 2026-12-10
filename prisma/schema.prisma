@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum FrequencyCluster {
+  TINGGI
+  SEDANG
+  RENDAH
+  UNASSIGNED
+}
+
+model InventoryItem {
+  id                  String            @id @default(cuid())
+  itemCode            String            @unique
+  itemName            String
+  category            String
+  unit                String
+
+  // Fitur Input K-Means (frekuensi bulanan = jumlah baris transaksi)
+  freqSep             Int               @default(0)
+  freqOct             Int               @default(0)
+  freqNov             Int               @default(0)
+  totalFreq3Months    Int               @default(0)
+
+  // Output K-Means
+  clusterIndex        Int?
+  clusterLabel        FrequencyCluster  @default(UNASSIGNED)
+  distanceToCentroid  Float?
+  silhouetteValue     Float?
+
+  transactions        TransactionLog[]
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+}
+
+model TransactionLog {
+  id              String        @id @default(cuid())
+  transactionCode String        @unique
+  date            DateTime
+  monthLabel      String
+  transactionType String        @default("Pengeluaran")
+  quantityOut     Int
+  department      String
+  hasAnomaly      Boolean       @default(false)
+
+  itemCode        String
+  item            InventoryItem @relation(fields: [itemCode], references: [itemCode], onDelete: Cascade)
+
+  createdAt       DateTime      @default(now())
+
+  @@index([itemCode])
+  @@index([monthLabel])
+}
+
+model ClusteringRun {
+  id              String   @id @default(cuid())
+  kValue          Int      @default(3)
+  useStandardize  Boolean  @default(false)
+  iterations      Int
+  isConverged     Boolean  @default(true)
+  silhouetteScore Float
+  centroids       Json     // Array centroid terurut: TINGGI, SEDANG, RENDAH
+  totalItems      Int
+  executedAt      DateTime @default(now())
+}
