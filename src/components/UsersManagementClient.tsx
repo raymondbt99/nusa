@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import SidebarNav from '@/components/SidebarNav';
 import SearchableSelect from '@/components/SearchableSelect';
 import { Plus, Pencil, Trash2, X, Users } from 'lucide-react';
 
@@ -132,11 +131,8 @@ export default function UsersManagementClient({ user }: { user: CurrentUser }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
-      <SidebarNav user={user} activePath="/users" />
-
-      <main className="flex-1 min-w-0 p-6 md:p-8">
-        <div className="max-w-7xl mx-auto space-y-6">
+    <main className="p-6 md:p-8">
+      <div className="max-w-7xl mx-auto space-y-6">
           <header className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
@@ -254,7 +250,6 @@ export default function UsersManagementClient({ user }: { user: CurrentUser }) {
             </div>
           </section>
         </div>
-      </main>
 
       {/* Modal Tambah / Edit User */}
       {modalOpen && (
@@ -340,6 +335,6 @@ export default function UsersManagementClient({ user }: { user: CurrentUser }) {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

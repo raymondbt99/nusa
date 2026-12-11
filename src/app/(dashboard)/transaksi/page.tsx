@@ -17,9 +17,7 @@ export default function TransactionsPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-slate-500 text-sm">
-          Memuat data transaksi bulanan...
-        </main>
+        <main className="p-6 md:p-8 text-sm text-slate-500">Memuat data barang keluar...</main>
       }
     >
       <AuthenticatedTransactions />

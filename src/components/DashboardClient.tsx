@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import SidebarNav from '@/components/SidebarNav';
 import { downloadKMeansPdfReport } from '@/lib/exportPdf';
 import { ExcelPreviewResult, parseAndValidateExcel } from '@/lib/excelPreview';
 import {
@@ -408,10 +407,8 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
     : null;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
-      <SidebarNav user={user} activePath="/" />
-      <main className="flex-1 min-w-0 p-6 md:p-8">
-        <div className="max-w-7xl mx-auto space-y-8">
+    <main className="p-6 md:p-8">
+      <div className="max-w-7xl mx-auto space-y-8">
           {/* Header & Action Bar */}
           <header className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
@@ -1119,7 +1116,6 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
           </div>
         </div>
       )}
-      </main>
-    </div>
+    </main>
   );
 }

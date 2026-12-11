@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import SidebarNav from '@/components/SidebarNav';
 import SearchableSelect from '@/components/SearchableSelect';
 import { downloadMonthlyTransactionsPdfReport } from '@/lib/exportPdf';
 import {
@@ -297,11 +296,8 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
   const endIndex = Math.min(page * pageSize, totalItems);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
-      <SidebarNav user={user} activePath="/transaksi" />
-
-      <main className="flex-1 min-w-0 p-6 md:p-8">
-        <div className="max-w-7xl mx-auto space-y-6">
+    <main className="p-6 md:p-8">
+      <div className="max-w-7xl mx-auto space-y-6">
           {/* Header */}
           <header className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -576,7 +572,6 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
             </div>
           </section>
         </div>
-      </main>
 
       {/* Modal Create / Edit Transaksi */}
       {modalOpen && (
@@ -694,6 +689,6 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }

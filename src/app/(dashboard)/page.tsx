@@ -4,7 +4,7 @@ import { connection } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import DashboardClient from '@/components/DashboardClient';
 
-async function AuthenticatedDashboard() {
+async function AuthenticatedHome() {
   await connection();
   const user = await getSessionUser();
   if (!user) {
@@ -17,12 +17,10 @@ export default function HomePage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-slate-500 text-sm">
-          Memuat dashboard...
-        </main>
+        <main className="p-6 md:p-8 text-sm text-slate-500">Memuat dashboard...</main>
       }
     >
-      <AuthenticatedDashboard />
+      <AuthenticatedHome />
     </Suspense>
   );
 }

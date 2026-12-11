@@ -3,7 +3,7 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { BarChart3, ListOrdered, LogOut, ShieldCheck, Users } from 'lucide-react';
 
 interface SidebarNavProps {
@@ -11,11 +11,11 @@ interface SidebarNavProps {
     name: string;
     role: 'USER' | 'ADMIN';
   };
-  activePath: '/' | '/transaksi' | '/users';
 }
 
-export default function SidebarNav({ user, activePath }: SidebarNavProps) {
+export default function SidebarNav({ user }: SidebarNavProps) {
   const router = useRouter();
+  const pathname = usePathname();
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -36,7 +36,7 @@ export default function SidebarNav({ user, activePath }: SidebarNavProps) {
   ];
 
   return (
-    <aside className="w-full md:w-64 md:min-h-screen bg-white border-b md:border-b-0 md:border-r border-slate-200 flex flex-col justify-between shrink-0">
+    <aside className="w-full md:w-64 md:sticky md:top-0 md:h-screen bg-white border-b md:border-b-0 md:border-r border-slate-200 flex flex-col justify-between shrink-0">
       <div className="p-5 space-y-6">
         <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
           <div className="p-1.5 rounded-xl bg-slate-50 border border-slate-200 shrink-0">
@@ -59,7 +59,7 @@ export default function SidebarNav({ user, activePath }: SidebarNavProps) {
         <nav className="flex md:flex-col gap-2">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activePath === item.href;
+            const isActive = pathname === item.href;
             return (
               <Link
                 key={item.href}
