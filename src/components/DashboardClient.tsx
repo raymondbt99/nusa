@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import SidebarNav from '@/components/SidebarNav';
 import { downloadKMeansPdfReport } from '@/lib/exportPdf';
+import { ExcelPreviewResult, parseAndValidateExcel } from '@/lib/excelPreview';
 import {
   BarChart,
   Bar,
@@ -28,6 +29,9 @@ import {
   History,
   X,
   Building2,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
 } from 'lucide-react';
 
 interface CurrentUser {
@@ -155,6 +159,11 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
   const [itemTransactions, setItemTransactions] = useState<TransactionDetail[]>([]);
   const [loadingModal, setLoadingModal] = useState(false);
 
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [excelPreview, setExcelPreview] = useState<ExcelPreviewResult | null>(null);
+  const [previewTab, setPreviewTab] = useState<'kmeans' | 'trx'>('kmeans');
+  const [importElapsedSec, setImportElapsedSec] = useState(0);
+
   const fetchDashboard = async () => {
     try {
       const res = await fetch('/api/dashboard');
@@ -221,12 +230,38 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setStatusMessage(null);
+    setErrorMessage(null);
+    try {
+      const preview = await parseAndValidateExcel(file);
+      setPendingFile(file);
+      setExcelPreview(preview);
+      setPreviewTab(preview.kmeansCount > 0 ? 'kmeans' : 'trx');
+    } catch {
+      setErrorMessage('Gagal membaca file Excel untuk pratinjau.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  useEffect(() => {
+    if (!uploading) return;
+    const timer = setInterval(() => {
+      setImportElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [uploading]);
+
+  const handleConfirmImport = async () => {
+    if (!pendingFile || !excelPreview?.isValid) return;
+    const startTime = performance.now();
+    setImportElapsedSec(0);
     setUploading(true);
     setStatusMessage(null);
     setErrorMessage(null);
     try {
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', pendingFile);
       formData.append('replacePeriod', String(replacePeriod));
       const res = await fetch('/api/import', { method: 'POST', body: formData });
       const json = await res.json().catch(() => ({}));
@@ -234,15 +269,17 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
         setErrorMessage(json?.message ?? 'Gagal mengimpor file Excel.');
         return;
       }
+      setExcelPreview(null);
+      setPendingFile(null);
       await fetchDashboard();
+      const durationSec = ((performance.now() - startTime) / 1000).toFixed(1);
       setStatusMessage(
-        `Import selesai (${replacePeriod ? 'Replace per Periode' : 'Upsert'}): ${json.summary.importedItems} item, ${json.summary.importedTransactions} data barang keluar.`
+        `Import selesai dalam ${durationSec} detik (${replacePeriod ? 'Replace per Periode' : 'Upsert'}): ${json.summary.importedItems} item, ${json.summary.importedTransactions} data barang keluar.`
       );
     } catch {
       setErrorMessage('Terjadi kesalahan jaringan saat mengunggah file Excel.');
     } finally {
       setUploading(false);
-      e.target.value = '';
     }
   };
 
@@ -793,6 +830,234 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
           </div>
         </section>
       </div>
+
+      {/* Modal Pratinjau & Validasi Import Excel */}
+      {excelPreview && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          onClick={() => {
+            if (!uploading) {
+              setExcelPreview(null);
+              setPendingFile(null);
+            }
+          }}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-xl border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-5 border-b border-slate-200 flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Pratinjau &amp; Validasi Import Excel
+                  </h3>
+                  {excelPreview.isValid ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Valid
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">
+                      <AlertCircle className="w-3.5 h-3.5" /> Gagal Validasi
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  File: <span className="font-semibold text-slate-700">{excelPreview.fileName}</span> ({excelPreview.fileSizeKb} KB) • Sheet: {excelPreview.sheetsFound.join(', ') || '-'}
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setExcelPreview(null);
+                  setPendingFile(null);
+                }}
+                disabled={uploading}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              {uploading && (
+                <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-indigo-800">
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                      Sedang mengimpor data ke database dan menyinkronkan frekuensi...
+                    </span>
+                    <span className="font-mono bg-indigo-100 px-2 py-0.5 rounded-md">
+                      {importElapsedSec} dtk
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-indigo-600 rounded-full animate-pulse w-2/3" />
+                  </div>
+                </div>
+              )}
+
+              {excelPreview.errors.length > 0 && (
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 text-xs text-rose-800 space-y-1">
+                  <div className="font-semibold">Error Validasi:</div>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {excelPreview.errors.map((err, i) => (
+                      <li key={i}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {excelPreview.warnings.length > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-800 space-y-1">
+                  <div className="font-semibold">Peringatan:</div>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {excelPreview.warnings.map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Sheet &quot;Dataset KMeans&quot;</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {excelPreview.kmeansCount} baris barang
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Sheet &quot;Detail Transaksi&quot;</div>
+                  <div className="text-base font-bold text-slate-900 mt-0.5">
+                    {excelPreview.trxCount} baris barang keluar
+                  </div>
+                </div>
+              </div>
+
+              {(excelPreview.kmeansPreview.length > 0 || excelPreview.trxPreview.length > 0) && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    {excelPreview.kmeansPreview.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab('kmeans')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                          previewTab === 'kmeans'
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        Pratinjau Dataset KMeans (8 baris pertama)
+                      </button>
+                    )}
+                    {excelPreview.trxPreview.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab('trx')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                          previewTab === 'trx'
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        Pratinjau Detail Transaksi (8 baris pertama)
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    {previewTab === 'kmeans' && excelPreview.kmeansPreview.length > 0 ? (
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
+                            <th className="py-2 px-3">Kode</th>
+                            <th className="py-2 px-3">Nama Barang</th>
+                            <th className="py-2 px-3">Kategori</th>
+                            <th className="py-2 px-3">Satuan</th>
+                            <th className="py-2 px-3 text-center">Sep</th>
+                            <th className="py-2 px-3 text-center">Okt</th>
+                            <th className="py-2 px-3 text-center">Nov</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {excelPreview.kmeansPreview.map((row, idx) => (
+                            <tr key={idx}>
+                              <td className="py-2 px-3 font-mono font-semibold">{row.itemCode}</td>
+                              <td className="py-2 px-3">{row.itemName}</td>
+                              <td className="py-2 px-3 text-slate-500">{row.category}</td>
+                              <td className="py-2 px-3 text-slate-500">{row.unit}</td>
+                              <td className="py-2 px-3 text-center">{row.sep}</td>
+                              <td className="py-2 px-3 text-center">{row.oct}</td>
+                              <td className="py-2 px-3 text-center">{row.nov}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
+                            <th className="py-2 px-3">Periode</th>
+                            <th className="py-2 px-3">Kode</th>
+                            <th className="py-2 px-3">Nama Barang</th>
+                            <th className="py-2 px-3">Departemen</th>
+                            <th className="py-2 px-3 text-right">Jumlah Keluar</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {excelPreview.trxPreview.map((row, idx) => (
+                            <tr key={idx}>
+                              <td className="py-2 px-3">{row.period}</td>
+                              <td className="py-2 px-3 font-mono font-semibold">{row.itemCode}</td>
+                              <td className="py-2 px-3">{row.itemName}</td>
+                              <td className="py-2 px-3">{row.department}</td>
+                              <td className="py-2 px-3 text-right font-semibold">{row.quantityOut}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-5 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={replacePeriod}
+                  onChange={(e) => setReplacePeriod(e.target.checked)}
+                  className="rounded"
+                />
+                Replace per Periode (hapus data periode yang sama sebelum import)
+              </label>
+
+              <div className="flex items-center gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExcelPreview(null);
+                    setPendingFile(null);
+                  }}
+                  disabled={uploading}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmImport}
+                  disabled={!excelPreview.isValid || uploading}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {uploading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {uploading ? `Mengimpor (${importElapsedSec} dtk)...` : 'Konfirmasi Import'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Detail Riwayat Transaksi Barang */}
       {selectedItem && (
