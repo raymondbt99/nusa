@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import SidebarNav from '@/components/SidebarNav';
+import SearchableSelect from '@/components/SearchableSelect';
+import { downloadMonthlyTransactionsPdfReport } from '@/lib/exportPdf';
 import {
   Calendar,
   Package,
@@ -12,6 +14,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  FileText,
 } from 'lucide-react';
 
 interface CurrentUser {
@@ -77,6 +80,7 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTrx, setEditingTrx] = useState<TransactionItem | null>(null);
   const [saving, setSaving] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const [formCode, setFormCode] = useState('');
   const [formDate, setFormDate] = useState('2026-11-01');
@@ -120,6 +124,37 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
       active = false;
     };
   }, [selectedMonth, selectedDept, searchQuery, page, pageSize]);
+
+  const handleDownloadPdf = async () => {
+    setExportingPdf(true);
+    setErrorMessage(null);
+    try {
+      const params = new URLSearchParams({
+        month: selectedMonth,
+        department: selectedDept,
+        search: searchQuery,
+        page: '1',
+        pageSize: '1000',
+      });
+      const res = await fetch(`/api/transactions?${params.toString()}`);
+      if (!res.ok) {
+        setErrorMessage('Gagal menyiapkan data laporan PDF.');
+        return;
+      }
+      const json = (await res.json()) as TransactionsResponse;
+      await downloadMonthlyTransactionsPdfReport({
+        userName: user.name,
+        selectedMonth,
+        selectedDept,
+        totalTransactions: json.summary.totalTransactions,
+        totalQuantity: json.summary.totalQuantity,
+        uniqueItems: json.summary.uniqueItems,
+        transactions: json.transactions,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   const openCreateModal = () => {
     setEditingTrx(null);
@@ -169,7 +204,7 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMessage(json?.message ?? 'Gagal menyimpan transaksi.');
+        setErrorMessage(json?.message ?? 'Gagal menyimpan data barang keluar.');
         return;
       }
 
@@ -177,8 +212,8 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
       await fetchTransactions();
       setStatusMessage(
         editingTrx
-          ? `Transaksi ${editingTrx.transactionCode} berhasil diperbarui.`
-          : `Transaksi baru ${json?.data?.transactionCode ?? ''} berhasil ditambahkan.`
+          ? `Data barang keluar ${editingTrx.transactionCode} berhasil diperbarui.`
+          : `Data barang keluar baru ${json?.data?.transactionCode ?? ''} berhasil ditambahkan.`
       );
     } finally {
       setSaving(false);
@@ -186,7 +221,7 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
   };
 
   const handleDelete = async (trx: TransactionItem) => {
-    if (!window.confirm(`Hapus transaksi ${trx.transactionCode} (${trx.item.itemName})?`)) {
+    if (!window.confirm(`Hapus data barang keluar ${trx.transactionCode} (${trx.item.itemName})?`)) {
       return;
     }
     setErrorMessage(null);
@@ -194,12 +229,54 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
     const res = await fetch(`/api/transactions/${trx.id}`, { method: 'DELETE' });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setErrorMessage(json?.message ?? 'Gagal menghapus transaksi.');
+      setErrorMessage(json?.message ?? 'Gagal menghapus data barang keluar.');
       return;
     }
     await fetchTransactions();
-    setStatusMessage(`Transaksi ${trx.transactionCode} berhasil dihapus.`);
+    setStatusMessage(`Data barang keluar ${trx.transactionCode} berhasil dihapus.`);
   };
+
+  const itemOptions = useMemo(
+    () =>
+      (data?.itemsList ?? []).map((it) => ({
+        value: it.itemCode,
+        code: it.itemCode,
+        label: it.itemName,
+        hint: it.unit,
+      })),
+    [data?.itemsList]
+  );
+
+  const monthOptions = useMemo(
+    () => [
+      { value: 'September 2026', label: 'September 2026' },
+      { value: 'Oktober 2026', label: 'Oktober 2026' },
+      { value: 'November 2026', label: 'November 2026' },
+    ],
+    []
+  );
+
+  const deptOptions = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...(data?.departments ?? []),
+          'Administrasi',
+          'Gudang',
+          'Keuangan',
+          'Marketing',
+          'Operasional',
+        ])
+      )
+        .sort()
+        .map((dept) => ({ value: dept, label: dept })),
+    [data?.departments]
+  );
+
+  const deptFilterOptions = useMemo(
+    () => [{ value: 'ALL', label: 'Semua Departemen' }, ...deptOptions],
+    [deptOptions]
+  );
 
   const getBadgeStyle = (label: TransactionItem['item']['clusterLabel']) => {
     switch (label) {
@@ -229,22 +306,34 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
           <header className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                Data Transaksi per Bulan
+                Data Barang Keluar per Bulan
               </h1>
               <p className="text-sm text-slate-500 mt-1">
-                Rincian log transaksi barang berdasarkan periode bulan dan departemen peminta
+                Rincian log barang keluar berdasarkan periode bulan dan departemen peminta
               </p>
             </div>
 
-            {isAdmin && (
+            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
               <button
-                onClick={openCreateModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition self-start sm:self-center"
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={loading || exportingPdf}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-semibold transition disabled:opacity-50"
               >
-                <Plus className="w-4 h-4" />
-                Tambah Transaksi
+                <FileText className="w-4 h-4" />
+                {exportingPdf ? 'Menyiapkan PDF...' : 'Download PDF'}
               </button>
-            )}
+
+              {isAdmin && (
+                <button
+                  onClick={openCreateModal}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  Tambah Barang Keluar
+                </button>
+              )}
+            </div>
           </header>
 
           {errorMessage && (
@@ -305,21 +394,16 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <select
+                <SearchableSelect
+                  options={deptFilterOptions}
                   value={selectedDept}
-                  onChange={(e) => {
-                    setSelectedDept(e.target.value);
+                  onChange={(val) => {
+                    setSelectedDept(val);
                     setPage(1);
                   }}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                >
-                  <option value="ALL">Semua Departemen</option>
-                  {(data?.departments ?? []).map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </select>
+                  searchPlaceholder="Cari departemen..."
+                  className="w-48"
+                />
 
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -339,7 +423,7 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div className="text-xs text-slate-500 font-medium">TOTAL TRANSAKSI</div>
+                <div className="text-xs text-slate-500 font-medium">TOTAL BARANG KELUAR</div>
                 <div className="text-xl font-bold text-slate-900 mt-1">
                   {data?.summary.totalTransactions ?? 0}
                 </div>
@@ -366,7 +450,7 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                    <th className="py-3.5 px-4">ID Transaksi</th>
+                    <th className="py-3.5 px-4">ID Barang Keluar</th>
                     <th className="py-3.5 px-4">Tanggal</th>
                     <th className="py-3.5 px-4">Periode</th>
                     <th className="py-3.5 px-4">Kode</th>
@@ -382,13 +466,13 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
                   {loading ? (
                     <tr>
                       <td colSpan={isAdmin ? 10 : 9} className="py-8 text-center text-sm text-slate-400">
-                        Memuat data transaksi...
+                        Memuat data barang keluar...
                       </td>
                     </tr>
                   ) : (data?.transactions ?? []).length === 0 ? (
                     <tr>
                       <td colSpan={isAdmin ? 10 : 9} className="py-8 text-center text-sm text-slate-400">
-                        Tidak ada transaksi yang sesuai dengan filter.
+                        Tidak ada data barang keluar yang sesuai dengan filter.
                       </td>
                     </tr>
                   ) : (
@@ -423,14 +507,14 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 onClick={() => openEditModal(trx)}
-                                title="Edit transaksi"
+                                title="Edit data barang keluar"
                                 className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 transition"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={() => handleDelete(trx)}
-                                title="Hapus transaksi"
+                                title="Hapus data barang keluar"
                                 className="p-1.5 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -450,7 +534,7 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
               <div className="flex items-center gap-3">
                 <span>
                   Menampilkan <strong>{startIndex}</strong>–<strong>{endIndex}</strong> dari{' '}
-                  <strong>{totalItems}</strong> transaksi
+                  <strong>{totalItems}</strong> data barang keluar
                 </span>
                 <select
                   value={pageSize}
@@ -506,7 +590,7 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="text-base font-bold text-slate-900">
-                {editingTrx ? `Edit Transaksi ${editingTrx.transactionCode}` : 'Tambah Transaksi Baru'}
+                {editingTrx ? `Edit Barang Keluar ${editingTrx.transactionCode}` : 'Tambah Barang Keluar Baru'}
               </h2>
               <button
                 onClick={() => setModalOpen(false)}
@@ -520,7 +604,7 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
               {!editingTrx && (
                 <div className="space-y-1">
                   <label className="block font-semibold text-slate-700">
-                    ID Transaksi (opsional, otomatis jika kosong)
+                    ID Barang Keluar (opsional, otomatis jika kosong)
                   </label>
                   <input
                     type="text"
@@ -546,60 +630,35 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
 
                 <div className="space-y-1">
                   <label className="block font-semibold text-slate-700">Periode Bulan</label>
-                  <select
+                  <SearchableSelect
+                    options={monthOptions}
                     value={formMonth}
-                    onChange={(e) => setFormMonth(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                  >
-                    <option value="September 2026">September 2026</option>
-                    <option value="Oktober 2026">Oktober 2026</option>
-                    <option value="November 2026">November 2026</option>
-                  </select>
+                    onChange={setFormMonth}
+                    searchPlaceholder="Cari bulan..."
+                  />
                 </div>
               </div>
 
               <div className="space-y-1">
                 <label className="block font-semibold text-slate-700">Barang</label>
-                <select
-                  required
+                <SearchableSelect
+                  options={itemOptions}
                   value={formItemCode}
-                  onChange={(e) => setFormItemCode(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                >
-                  {(data?.itemsList ?? []).map((it) => (
-                    <option key={it.itemCode} value={it.itemCode}>
-                      {it.itemCode} — {it.itemName} ({it.unit})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFormItemCode}
+                  placeholder="Pilih barang..."
+                  searchPlaceholder="Cari kode atau nama barang..."
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="block font-semibold text-slate-700">Departemen</label>
-                  <select
-                    required
+                  <SearchableSelect
+                    options={deptOptions}
                     value={formDept}
-                    onChange={(e) => setFormDept(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                  >
-                    {Array.from(
-                      new Set([
-                        ...(data?.departments ?? []),
-                        'Administrasi',
-                        'Gudang',
-                        'Keuangan',
-                        'Marketing',
-                        'Operasional',
-                      ])
-                    )
-                      .sort()
-                      .map((dept) => (
-                        <option key={dept} value={dept}>
-                          {dept}
-                        </option>
-                      ))}
-                  </select>
+                    onChange={setFormDept}
+                    searchPlaceholder="Cari departemen..."
+                  />
                 </div>
 
                 <div className="space-y-1">

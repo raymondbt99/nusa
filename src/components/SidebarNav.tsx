@@ -1,16 +1,17 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BarChart3, ListOrdered, LogOut, ShieldCheck, Building2 } from 'lucide-react';
+import { BarChart3, ListOrdered, LogOut, ShieldCheck, Users } from 'lucide-react';
 
 interface SidebarNavProps {
   user: {
     name: string;
     role: 'USER' | 'ADMIN';
   };
-  activePath: '/' | '/transaksi';
+  activePath: '/' | '/transaksi' | '/users';
 }
 
 export default function SidebarNav({ user, activePath }: SidebarNavProps) {
@@ -22,23 +23,36 @@ export default function SidebarNav({ user, activePath }: SidebarNavProps) {
     router.refresh();
   };
 
-  const navItems = [
+  const navItems: Array<{
+    href: '/' | '/transaksi' | '/users';
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
     { href: '/', label: 'Dashboard K-Means', icon: BarChart3 },
-    { href: '/transaksi', label: 'Transaksi per Bulan', icon: ListOrdered },
-  ] as const;
+    { href: '/transaksi', label: 'Barang Keluar per Bulan', icon: ListOrdered },
+    ...(user.role === 'ADMIN'
+      ? [{ href: '/users' as const, label: 'Manajemen User', icon: Users }]
+      : []),
+  ];
 
   return (
     <aside className="w-full md:w-64 md:min-h-screen bg-white border-b md:border-b-0 md:border-r border-slate-200 flex flex-col justify-between shrink-0">
       <div className="p-5 space-y-6">
-        <div className="flex items-start gap-2.5 border-b border-slate-100 pb-4">
-          <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
-            <Building2 className="w-5 h-5" />
+        <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+          <div className="p-1.5 rounded-xl bg-slate-50 border border-slate-200 shrink-0">
+            <Image
+              src="/images/nusa.png"
+              alt="Logo PT Nusa Sarana Indonesia"
+              width={36}
+              height={36}
+              className="object-contain rounded-lg"
+              priority
+            />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 leading-tight">
+            <p className="text-xs font-bold uppercase tracking-wider text-indigo-600 leading-tight">
               PT Nusa Sarana Indonesia
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">K-Means Inventaris</p>
           </div>
         </div>
 

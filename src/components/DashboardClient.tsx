@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import SidebarNav from '@/components/SidebarNav';
+import { downloadKMeansPdfReport } from '@/lib/exportPdf';
 import {
   BarChart,
   Bar,
@@ -21,6 +22,7 @@ import {
   Package,
   Layers,
   Download,
+  FileText,
   Search,
   ArrowUpDown,
   History,
@@ -122,7 +124,7 @@ function CustomScatterTooltip({
       <div className="font-semibold text-slate-900">
         {pt.itemCode} — {pt.itemName}
       </div>
-      <div className="text-slate-600">Total 3 Bulan: {pt.x} transaksi</div>
+      <div className="text-slate-600">Total 3 Bulan: {pt.x} kali keluar</div>
       <div className="text-slate-600">Silhouette: {pt.y.toFixed(4)}</div>
       <div className="font-semibold text-indigo-700">Cluster: {pt.clusterLabel}</div>
     </div>
@@ -138,6 +140,7 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
   const [replacePeriod, setReplacePeriod] = useState(false);
   const [loadingRun, setLoadingRun] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const [filterLabel, setFilterLabel] = useState<string>('ALL');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
@@ -233,13 +236,30 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
       }
       await fetchDashboard();
       setStatusMessage(
-        `Import selesai (${replacePeriod ? 'Replace per Periode' : 'Upsert'}): ${json.summary.importedItems} item, ${json.summary.importedTransactions} transaksi.`
+        `Import selesai (${replacePeriod ? 'Replace per Periode' : 'Upsert'}): ${json.summary.importedItems} item, ${json.summary.importedTransactions} data barang keluar.`
       );
     } catch {
       setErrorMessage('Terjadi kesalahan jaringan saat mengunggah file Excel.');
     } finally {
       setUploading(false);
       e.target.value = '';
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!data) return;
+    setExportingPdf(true);
+    try {
+      await downloadKMeansPdfReport({
+        userName: user.name,
+        items: data.items,
+        centroids: data.latestRun?.centroids ?? [],
+        silhouetteScore: data.latestRun?.silhouetteScore ?? null,
+        totalTransactions: data.summary.totalTransactions,
+        counts: data.summary.counts,
+      });
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -359,10 +379,10 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
           <header className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                Segmentasi Frekuensi Transaksi Inventaris (K-Means)
+                Segmentasi Frekuensi Barang Keluar (K-Means)
               </h1>
               <p className="text-sm text-slate-500 mt-1">
-                Pengelompokan barang ke dalam kategori Tinggi, Sedang, dan Rendah berbasis Neon PostgreSQL &amp; Prisma
+                Pengelompokan frekuensi jumlah barang keluar ke dalam kategori Tinggi, Sedang, dan Rendah
               </p>
             </div>
 
@@ -377,7 +397,7 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
 
                 <label
                   className="inline-flex items-center gap-2 text-xs text-slate-600 bg-slate-100 px-3 py-2 rounded-xl"
-                  title="Hapus transaksi pada periode yang sama di database sebelum mengimpor ulang"
+                  title="Hapus data barang keluar pada periode yang sama di database sebelum mengimpor ulang"
                 >
                   <input
                     type="checkbox"
@@ -397,6 +417,16 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
               <Download className="w-4 h-4 text-slate-600" />
               <span>Export Excel</span>
             </a>
+
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={!data || exportingPdf}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-sm font-semibold transition disabled:opacity-50"
+            >
+              <FileText className="w-4 h-4" />
+              <span>{exportingPdf ? 'Menyiapkan PDF...' : 'Download PDF'}</span>
+            </button>
 
             {isAdmin && (
               <>
@@ -458,7 +488,7 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
               <div className="mt-2 text-2xl font-bold">
                 {data?.summary.totalItems ?? 0}{' '}
                 <span className="text-sm font-normal text-slate-400">
-                  ({data?.summary.totalTransactions ?? 0} trx)
+                  ({data?.summary.totalTransactions ?? 0} keluar)
                 </span>
               </div>
             </div>
@@ -513,7 +543,7 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
             <h2 className="text-base font-semibold mb-1">Profil Rata-Rata Frekuensi per Cluster (Centroid)</h2>
             <p className="text-xs text-slate-500 mb-4">
-              Perbandingan rata-rata jumlah transaksi bulanan pada masing-masing cluster.
+              Perbandingan rata-rata frekuensi barang keluar bulanan pada masing-masing cluster.
             </p>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
@@ -559,10 +589,10 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
             <div className="flex items-center gap-2 text-slate-900 font-semibold text-base mb-1">
               <Building2 className="w-5 h-5 text-indigo-600" />
-              <h2>Transaksi per Departemen</h2>
+              <h2>Barang Keluar per Departemen</h2>
             </div>
             <p className="text-xs text-slate-500 mb-4">
-              Distribusi frekuensi permintaan dari unit/bagian peminta.
+              Distribusi frekuensi barang keluar dari unit/bagian peminta.
             </p>
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
@@ -571,7 +601,7 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
                   <XAxis type="number" />
                   <YAxis type="category" dataKey="department" width={90} tick={{ fontSize: 12 }} />
                   <Tooltip />
-                  <Bar dataKey="transactionCount" name="Jumlah Transaksi" fill="#6366f1" radius={[0, 6, 6, 0]} />
+                  <Bar dataKey="transactionCount" name="Frekuensi Barang Keluar" fill="#6366f1" radius={[0, 6, 6, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -618,7 +648,7 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
             <div>
               <h2 className="text-base font-semibold">Hasil Pengelompokan Barang &amp; Rekomendasi Stok</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Klik baris barang untuk melihat riwayat transaksi lengkap per item.
+                Klik baris barang untuk melihat riwayat barang keluar lengkap per item.
               </p>
             </div>
 
@@ -791,14 +821,14 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
 
             <div className="p-5 overflow-y-auto space-y-2">
               {loadingModal ? (
-                <p className="text-sm text-slate-500">Memuat riwayat transaksi...</p>
+                <p className="text-sm text-slate-500">Memuat riwayat barang keluar...</p>
               ) : itemTransactions.length === 0 ? (
-                <p className="text-sm text-slate-400">Belum ada log transaksi untuk barang ini.</p>
+                <p className="text-sm text-slate-400">Belum ada data barang keluar untuk barang ini.</p>
               ) : (
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
-                      <th className="py-2.5 px-3">ID Transaksi</th>
+                      <th className="py-2.5 px-3">ID Barang Keluar</th>
                       <th className="py-2.5 px-3">Tanggal</th>
                       <th className="py-2.5 px-3">Periode</th>
                       <th className="py-2.5 px-3">Departemen</th>

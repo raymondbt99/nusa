@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
     const department = searchParams.get('department') ?? 'ALL';
     const search = (searchParams.get('search') ?? '').trim();
     const page = Math.max(1, Number(searchParams.get('page') ?? 1) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(searchParams.get('pageSize') ?? 15) || 15));
+    const pageSize = Math.min(1000, Math.max(1, Number(searchParams.get('pageSize') ?? 15) || 15));
 
     const whereClause: Record<string, unknown> = {};
     if (month !== 'ALL') {
