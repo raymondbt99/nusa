@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getSessionUser } from '@/lib/auth';
 
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ itemCode: string }> }
 ) {
   try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ message: 'Silakan login terlebih dahulu.' }, { status: 401 });
+    }
     const { itemCode } = await context.params;
     const decodedCode = decodeURIComponent(itemCode);
 

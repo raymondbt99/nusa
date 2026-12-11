@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { useToast } from '@/components/ToastProvider';
 import { downloadKMeansPdfReport } from '@/lib/exportPdf';
 import { ExcelPreviewResult, parseAndValidateExcel } from '@/lib/excelPreview';
 import {
@@ -136,6 +137,7 @@ function CustomScatterTooltip({
 
 export default function DashboardClient({ user }: { user: CurrentUser }) {
   const isAdmin = user.role === 'ADMIN';
+  const { showSuccess, showError } = useToast();
 
   const [data, setData] = useState<DashboardData | null>(null);
   const [loadingInitial, setLoadingInitial] = useState(true);
@@ -212,15 +214,19 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMessage(json?.message ?? 'Gagal menjalankan clustering K-Means.');
+        const msg = json?.message ?? 'Gagal menjalankan clustering K-Means.';
+        setErrorMessage(msg);
+        showError(msg, 'Clustering Gagal');
         return;
       }
       await fetchDashboard();
-      setStatusMessage(
-        `Clustering K-Means (K=3, ${useStandardize ? 'Z-Score' : 'Raw Scale'}) selesai — Silhouette Score: ${Number(json?.data?.silhouetteScore ?? 0).toFixed(4)}.`
-      );
+      const okMsg = `Clustering K-Means (K=3, ${useStandardize ? 'Z-Score' : 'Raw Scale'}) selesai — Silhouette Score: ${Number(json?.data?.silhouetteScore ?? 0).toFixed(4)}.`;
+      setStatusMessage(okMsg);
+      showSuccess(okMsg, 'K-Means Selesai');
     } catch {
-      setErrorMessage('Terjadi kesalahan jaringan saat menjalankan K-Means.');
+      const msg = 'Terjadi kesalahan jaringan saat menjalankan K-Means.';
+      setErrorMessage(msg);
+      showError(msg, 'Clustering Gagal');
     } finally {
       setLoadingRun(false);
     }
@@ -265,18 +271,22 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
       const res = await fetch('/api/import', { method: 'POST', body: formData });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMessage(json?.message ?? 'Gagal mengimpor file Excel.');
+        const msg = json?.message ?? 'Gagal mengimpor file Excel.';
+        setErrorMessage(msg);
+        showError(msg, 'Import Excel Gagal');
         return;
       }
       setExcelPreview(null);
       setPendingFile(null);
       await fetchDashboard();
       const durationSec = ((performance.now() - startTime) / 1000).toFixed(1);
-      setStatusMessage(
-        `Import selesai dalam ${durationSec} detik (${replacePeriod ? 'Replace per Periode' : 'Upsert'}): ${json.summary.importedItems} item, ${json.summary.importedTransactions} data barang keluar.`
-      );
+      const okMsg = `Import selesai dalam ${durationSec} detik (${replacePeriod ? 'Replace per Periode' : 'Upsert'}): ${json.summary.importedItems} item, ${json.summary.importedTransactions} data barang keluar.`;
+      setStatusMessage(okMsg);
+      showSuccess(okMsg, 'Import Excel Berhasil');
     } catch {
-      setErrorMessage('Terjadi kesalahan jaringan saat mengunggah file Excel.');
+      const msg = 'Terjadi kesalahan jaringan saat mengunggah file Excel.';
+      setErrorMessage(msg);
+      showError(msg, 'Import Excel Gagal');
     } finally {
       setUploading(false);
     }
@@ -294,6 +304,9 @@ export default function DashboardClient({ user }: { user: CurrentUser }) {
         totalTransactions: data.summary.totalTransactions,
         counts: data.summary.counts,
       });
+      showSuccess('Laporan PDF 3 kategori berhasil diunduh.', 'Download PDF Berhasil');
+    } catch {
+      showError('Gagal membuat laporan PDF.', 'Download PDF Gagal');
     } finally {
       setExportingPdf(false);
     }

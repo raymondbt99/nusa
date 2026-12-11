@@ -5,6 +5,10 @@ import { syncItemFrequency } from '@/lib/syncItemFrequency';
 
 export async function GET(req: NextRequest) {
   try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ message: 'Silakan login terlebih dahulu.' }, { status: 401 });
+    }
     const { searchParams } = new URL(req.url);
     const month = searchParams.get('month') ?? 'ALL';
     const department = searchParams.get('department') ?? 'ALL';

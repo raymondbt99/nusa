@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import SearchableSelect from '@/components/SearchableSelect';
+import { useToast } from '@/components/ToastProvider';
 import { Plus, Pencil, Trash2, X, Users } from 'lucide-react';
 
 interface CurrentUser {
@@ -19,6 +20,7 @@ interface UserRecord {
 }
 
 export default function UsersManagementClient({ user }: { user: CurrentUser }) {
+  const { showSuccess, showError } = useToast();
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -98,17 +100,21 @@ export default function UsersManagementClient({ user }: { user: CurrentUser }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMessage(json?.message ?? 'Gagal menyimpan user.');
+        const msg = json?.message ?? 'Gagal menyimpan user.';
+        setErrorMessage(msg);
+        showError(msg, 'Simpan User Gagal');
         return;
       }
 
       setModalOpen(false);
       await fetchUsers();
-      setStatusMessage(
-        editingUser
-          ? `User "${editingUser.name}" berhasil diperbarui.`
-          : `User baru "${json?.user?.name ?? formName}" berhasil ditambahkan.`
-      );
+      const okMsg = editingUser
+        ? `User "${editingUser.name}" berhasil diperbarui.`
+        : `User baru "${json?.user?.name ?? formName}" berhasil ditambahkan.`;
+      setStatusMessage(okMsg);
+      showSuccess(okMsg, editingUser ? 'User Diperbarui' : 'User Ditambahkan');
+    } catch {
+      showError('Terjadi kesalahan jaringan saat menyimpan user.', 'Simpan User Gagal');
     } finally {
       setSaving(false);
     }
@@ -123,11 +129,15 @@ export default function UsersManagementClient({ user }: { user: CurrentUser }) {
     const res = await fetch(`/api/users/${u.id}`, { method: 'DELETE' });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setErrorMessage(json?.message ?? 'Gagal menghapus user.');
+      const msg = json?.message ?? 'Gagal menghapus user.';
+      setErrorMessage(msg);
+      showError(msg, 'Hapus User Gagal');
       return;
     }
     await fetchUsers();
-    setStatusMessage(`User "${u.name}" berhasil dihapus.`);
+    const okMsg = `User "${u.name}" berhasil dihapus.`;
+    setStatusMessage(okMsg);
+    showSuccess(okMsg, 'User Dihapus');
   };
 
   return (

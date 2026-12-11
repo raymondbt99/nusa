@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import SearchableSelect from '@/components/SearchableSelect';
+import { useToast } from '@/components/ToastProvider';
 import { downloadMonthlyTransactionsPdfReport } from '@/lib/exportPdf';
 import {
   Calendar,
@@ -64,6 +65,7 @@ interface TransactionsResponse {
 
 export default function MonthlyTransactionsClient({ user }: { user: CurrentUser }) {
   const isAdmin = user.role === 'ADMIN';
+  const { showSuccess, showError } = useToast();
 
   const [data, setData] = useState<TransactionsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,24 +105,31 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
   }, [selectedMonth, selectedDept, searchQuery, page, pageSize]);
 
   useEffect(() => {
-    let active = true;
-    const params = new URLSearchParams({
-      month: selectedMonth,
-      department: selectedDept,
-      search: searchQuery,
-      page: String(page),
-      pageSize: String(pageSize),
-    });
-    fetch(`/api/transactions?${params.toString()}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: TransactionsResponse | null) => {
-        if (active && json) setData(json);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({
+        month: selectedMonth,
+        department: selectedDept,
+        search: searchQuery,
+        page: String(page),
+        pageSize: String(pageSize),
       });
+      fetch(`/api/transactions?${params.toString()}`, { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: TransactionsResponse | null) => {
+          if (json) setData(json);
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 150);
+
     return () => {
-      active = false;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, [selectedMonth, selectedDept, searchQuery, page, pageSize]);
 
@@ -137,7 +146,9 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
       });
       const res = await fetch(`/api/transactions?${params.toString()}`);
       if (!res.ok) {
-        setErrorMessage('Gagal menyiapkan data laporan PDF.');
+        const msg = 'Gagal menyiapkan data laporan PDF.';
+        setErrorMessage(msg);
+        showError(msg, 'Download PDF Gagal');
         return;
       }
       const json = (await res.json()) as TransactionsResponse;
@@ -150,6 +161,9 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
         uniqueItems: json.summary.uniqueItems,
         transactions: json.transactions,
       });
+      showSuccess('Laporan PDF barang keluar per bulan berhasil diunduh.', 'Download PDF Berhasil');
+    } catch {
+      showError('Gagal membuat laporan PDF.', 'Download PDF Gagal');
     } finally {
       setExportingPdf(false);
     }
@@ -203,17 +217,21 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErrorMessage(json?.message ?? 'Gagal menyimpan data barang keluar.');
+        const msg = json?.message ?? 'Gagal menyimpan data barang keluar.';
+        setErrorMessage(msg);
+        showError(msg, 'Simpan Gagal');
         return;
       }
 
       setModalOpen(false);
       await fetchTransactions();
-      setStatusMessage(
-        editingTrx
-          ? `Data barang keluar ${editingTrx.transactionCode} berhasil diperbarui.`
-          : `Data barang keluar baru ${json?.data?.transactionCode ?? ''} berhasil ditambahkan.`
-      );
+      const okMsg = editingTrx
+        ? `Data barang keluar ${editingTrx.transactionCode} berhasil diperbarui.`
+        : `Data barang keluar baru ${json?.data?.transactionCode ?? ''} berhasil ditambahkan.`;
+      setStatusMessage(okMsg);
+      showSuccess(okMsg, editingTrx ? 'Data Diperbarui' : 'Data Ditambahkan');
+    } catch {
+      showError('Terjadi kesalahan jaringan saat menyimpan data.', 'Simpan Gagal');
     } finally {
       setSaving(false);
     }
@@ -228,11 +246,15 @@ export default function MonthlyTransactionsClient({ user }: { user: CurrentUser 
     const res = await fetch(`/api/transactions/${trx.id}`, { method: 'DELETE' });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setErrorMessage(json?.message ?? 'Gagal menghapus data barang keluar.');
+      const msg = json?.message ?? 'Gagal menghapus data barang keluar.';
+      setErrorMessage(msg);
+      showError(msg, 'Hapus Gagal');
       return;
     }
     await fetchTransactions();
-    setStatusMessage(`Data barang keluar ${trx.transactionCode} berhasil dihapus.`);
+    const okMsg = `Data barang keluar ${trx.transactionCode} berhasil dihapus.`;
+    setStatusMessage(okMsg);
+    showSuccess(okMsg, 'Data Dihapus');
   };
 
   const itemOptions = useMemo(

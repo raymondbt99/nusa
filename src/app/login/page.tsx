@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { useToast } from '@/components/ToastProvider';
 import {
   BarChart3,
   Eye,
@@ -16,6 +17,7 @@ import {
 
 export default function LoginPage() {
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -34,13 +36,18 @@ export default function LoginPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(json?.message ?? 'Login gagal.');
+        const msg = json?.message ?? 'Login gagal.';
+        setError(msg);
+        showError(msg, 'Login Gagal');
         return;
       }
+      showSuccess(`Selamat datang, ${json?.user?.name ?? name}!`, 'Login Berhasil');
       router.push('/');
       router.refresh();
     } catch {
-      setError('Tidak dapat terhubung ke server.');
+      const msg = 'Tidak dapat terhubung ke server.';
+      setError(msg);
+      showError(msg, 'Login Gagal');
     } finally {
       setLoading(false);
     }

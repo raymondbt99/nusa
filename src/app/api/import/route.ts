@@ -84,9 +84,12 @@ export async function POST(req: NextRequest) {
         await Promise.all(
           chunk.map((row) => {
             const itemCode = String(row['Kode Barang']).trim();
-            const freqSep = Number(row['September 2026'] ?? 0);
-            const freqOct = Number(row['Oktober 2026'] ?? 0);
-            const freqNov = Number(row['November 2026'] ?? 0);
+            const rawSep = Number(row['September 2026'] ?? 0);
+            const rawOct = Number(row['Oktober 2026'] ?? 0);
+            const rawNov = Number(row['November 2026'] ?? 0);
+            const freqSep = Number.isFinite(rawSep) ? Math.trunc(rawSep) : 0;
+            const freqOct = Number.isFinite(rawOct) ? Math.trunc(rawOct) : 0;
+            const freqNov = Number.isFinite(rawNov) ? Math.trunc(rawNov) : 0;
 
             return prisma.inventoryItem.upsert({
               where: { itemCode },
@@ -192,7 +195,8 @@ export async function POST(req: NextRequest) {
             const idx = i + offset;
             const itemCode = String(row['Kode Barang']).trim();
             const monthLabel = String(row['Bulan'] ?? row['Periode'] ?? '').trim();
-            const quantityOut = Number(row['Jumlah Keluar'] ?? 0);
+            const rawQty = Number(row['Jumlah Keluar'] ?? 0);
+            const quantityOut = Number.isFinite(rawQty) ? Math.trunc(rawQty) : 0;
             const department = String(
               row['Unit/Bagian'] ?? row['Departemen Peminta'] ?? '-'
             ).trim();

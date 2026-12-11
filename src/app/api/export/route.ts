@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/prisma';
+import { getSessionUser } from '@/lib/auth';
 
 export async function GET() {
   try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ message: 'Silakan login terlebih dahulu.' }, { status: 401 });
+    }
     const [items, latestRun] = await Promise.all([
       prisma.inventoryItem.findMany({
         orderBy: [{ totalFreq3Months: 'desc' }, { itemCode: 'asc' }],
